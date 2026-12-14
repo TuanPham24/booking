@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>V-HUB — Quản lý booking phim trường</title>
+<meta name="description" content="V-HUB — đặt phim trường, studio, gameshow theo ngày hoặc theo buổi; quản lý lịch quay, khách hàng, tiền cọc và doanh thu trong một màn hình.">
+<meta property="og:title" content="V-HUB — Quản lý booking phim trường">
+<meta property="og:description" content="Xem lịch trống phim trường, gửi yêu cầu booking và nhận xác nhận qua email.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/9ac6c170-f83f-46f2-a839-e2a793309188/bce3c2e6-32b7-4785-aa17-3324305d195f.png">
+<meta name="theme-color" content="#070c1a">
+<link rel="icon" href="https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/9ac6c170-f83f-46f2-a839-e2a793309188/bce3c2e6-32b7-4785-aa17-3324305d195f.png">
+<link rel="apple-touch-icon" href="https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/9ac6c170-f83f-46f2-a839-e2a793309188/bce3c2e6-32b7-4785-aa17-3324305d195f.png">
+<link rel="stylesheet" href="/__nexrall/cdn/fontawesome/css/all.min.css">
+<link rel="stylesheet" href="/styles/main.css">
+<link rel="stylesheet" href="/styles/views.css">
+<link rel="stylesheet" href="/styles/public.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="#/home" aria-label="V-HUB — Quản lý phim trường">
+      <span class="brand-plate">
+        <span class="brand-logo">
+          <img src="https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/9ac6c170-f83f-46f2-a839-e2a793309188/bce3c2e6-32b7-4785-aa17-3324305d195f.png" alt="V-HUB">
+        </span>
+      </span>
+      <span class="brand-text"><em>Quản lý phim trường</em></span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Điều hướng chính"></nav>
+    <div class="sidebar-foot">
+      <i class="fa-solid fa-cloud"></i>
+      <span>Dữ liệu lưu trên cloud, mở trên máy nào cũng thấy.</span>
+    </div>
+    <div class="brand-sign">Value · Innovate · Trust</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="topbar-brand" href="#/home" aria-label="V-HUB">
+          <span class="brand-plate">
+            <span class="brand-logo">
+              <img src="https://pub-84c3902526ad4c82b488275b43b39e3a.r2.dev/agent-assets/9ac6c170-f83f-46f2-a839-e2a793309188/bce3c2e6-32b7-4785-aa17-3324305d195f.png" alt="V-HUB">
+            </span>
+          </span>
+        </a>
+        <div class="page-head">
+          <h1 id="page-title">Phim trường V-HUB</h1>
+          <p id="page-sub">Chọn phim trường và khung giờ còn trống</p>
+        </div>
+      </div>
+      <div class="topbar-actions" id="topbar-actions"></div>
+    </header>
+    <main id="view" class="view" aria-live="polite"></main>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+<script src="/__nexrall/cdn/chartjs/dist/chart.umd.min.js"></script>
+<script type="module" src="/src/app.js"></script>
+</body>
+</html>
