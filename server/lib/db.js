@@ -175,6 +175,19 @@ const MIGRATIONS = [
   `ALTER TABLE bookings ADD COLUMN affiliate_rate REAL NOT NULL DEFAULT 0`,
   `ALTER TABLE bookings ADD COLUMN commission REAL NOT NULL DEFAULT 0`,
   `CREATE INDEX IF NOT EXISTS idx_bookings_affiliate ON bookings(affiliate_id, status)`,
+
+  // Phiên đăng nhập lưu ở máy chủ (thay token HMAC tự chứa): thu hồi được từng phiên.
+  // id = SHA-256 của mã phiên trong cookie; bản thân mã phiên không được lưu.
+  `CREATE TABLE IF NOT EXISTS app_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL DEFAULT 0,
+    user_agent TEXT NOT NULL DEFAULT ''
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_app_sessions_user ON app_sessions(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_app_sessions_expires ON app_sessions(expires_at)`,
 ];
 
 export async function migrate(env) {

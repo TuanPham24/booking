@@ -2,8 +2,8 @@ import { json, bad, notFound, readBody, str } from '../lib/http.js';
 import { ensureWorkspace } from '../lib/db.js';
 import { attachReferral } from '../lib/affiliate.js';
 import {
-  ROLES, CAPS, can, guard, issueSession, currentUser, hashPassword, verifyPassword,
-  sessionCookie, clearSessionCookie, withCookie,
+  ROLES, CAPS, can, guard, currentUser, hashPassword, verifyPassword,
+  sessionCookie, clearSessionCookie, withCookie, createSession, revokeSession, revokeUserSessions,
 } from '../lib/auth.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -78,7 +78,7 @@ export async function register(request, env) {
 
   const created = await env.DB.prepare('SELECT * FROM app_users WHERE id=?').bind(id).first();
   // Token chỉ nằm trong cookie HttpOnly, không trả trong JSON để JavaScript của trang không cầm được.
-  const token = await issueSession(id, env);
+  const token = await createSession(env, id, request);
   const user = publicUser(created || { id, email, name, phone, company, role: 'guest', created_at: now });
   return withCookie(json({ user }, 201), sessionCookie(request, env, token));
 }
@@ -104,12 +104,20 @@ export async function login(request, env) {
   const attached = ref ? await attachReferral(env, row.id, ref).catch(() => null) : null;
   const fresh = attached ? await env.DB.prepare('SELECT * FROM app_users WHERE id=?').bind(row.id).first() : row;
 
-  const token = await issueSession(row.id, env);
+  const token = await createSession(env, row.id, request);
   return withCookie(json({ user: publicUser(fresh || row) }), sessionCookie(request, env, token));
 }
 
-/** Xoá cookie phiên trên trình duyệt này (token tự chứa nên không có gì để xoá ở máy chủ). */
+/** Đăng xuất: xoá phiên ở máy chủ (cookie có bị chép đi cũng hết dùng được) và xoá cookie. */
 export async function logout(request, env) {
+  await revokeSession(env, request);
+  return withCookie(json({ ok: true }), clearSessionCookie(request, env));
+}
+
+/** Đăng xuất mọi thiết bị của tài khoản này, kể cả thiết bị đang dùng. */
+export async function logoutAll(request, env) {
+  const user = await currentUser(env, request);
+  if (user) await revokeUserSessions(env, user.id, request);
   return withCookie(json({ ok: true }), clearSessionCookie(request, env));
 }
 
@@ -141,6 +149,8 @@ export async function changePassword(request, env) {
   }
   const { hashB64, saltB64 } = await hashPassword(next);
   await env.DB.prepare('UPDATE app_users SET password_hash=?, salt=? WHERE id=?').bind(hashB64, saltB64, user.id).run();
+  // Đổi mật khẩu thì các thiết bị khác phải đăng nhập lại; thiết bị đang dùng giữ phiên.
+  await revokeUserSessions(env, user.id, request, true);
   return json({ ok: true });
 }
 
@@ -184,5 +194,6 @@ export async function removeUser(request, env, id) {
   if (id === g.user.id) return bad('Bạn không thể xoá chính mình');
   const res = await env.DB.prepare('DELETE FROM app_users WHERE id=?').bind(id).run();
   if (!res.meta || !res.meta.changes) return notFound('Không tìm thấy người dùng');
+  await revokeUserSessions(env, id, request);
   return json({ ok: true });
 }

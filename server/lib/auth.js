@@ -1,6 +1,6 @@
 // Xác thực + phân quyền của V-HUB (tài khoản riêng của app, không phụ thuộc Nexrall).
-// Mật khẩu: PBKDF2-SHA256. Phiên: token HMAC-SHA256 tự chứa (không cần bảng session),
-// lưu trong cookie HttpOnly dùng chung cho *.v-hub.vn để JavaScript của trang không đọc được.
+// Mật khẩu: PBKDF2-SHA256. Phiên: mã ngẫu nhiên 256 bit trong cookie HttpOnly dùng chung cho
+// *.v-hub.vn; máy chủ lưu bảng app_sessions (chỉ lưu SHA-256 của mã) nên thu hồi được từng phiên.
 
 const ITER = 100000;
 const enc = new TextEncoder();
@@ -61,74 +61,56 @@ export async function verifyPassword(password, saltB64, hashB64) {
   return check === hashB64;
 }
 
-/* ---------- khoá ký token ---------- */
-
-let _secret = null;
-
-async function sessionSecret(env) {
-  if (env.APP_SESSION_SECRET) return env.APP_SESSION_SECRET;
-  if (_secret) return _secret;
-  const kv = env.SHARED_KV || env.KV;
-  if (kv) {
-    try {
-      const hit = await kv.get('vhub_session_secret');
-      if (hit) {
-        _secret = hit;
-        return hit;
-      }
-    } catch (_) {
-      /* KV có thể không khả dụng */
-    }
-  }
-  const fresh = bytesToB64(crypto.getRandomValues(new Uint8Array(32)));
-  if (kv) {
-    try {
-      await kv.put('vhub_session_secret', fresh);
-    } catch (_) {
-      /* bỏ qua */
-    }
-  }
-  _secret = fresh;
-  return fresh;
-}
-
-async function hmac(value, env) {
-  const secretValue = await sessionSecret(env);
-  const key = await crypto.subtle.importKey('raw', enc.encode(secretValue), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(value));
-  return bytesToB64(new Uint8Array(sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/* ---------- phiên đăng nhập ---------- */
+/* ---------- phiên đăng nhập (bảng app_sessions) ---------- */
 
 export const SESSION_DAYS = 30;
+const DAY = 24 * 60 * 60;
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
-export async function issueSession(userId, env) {
-  const payload = JSON.stringify({ u: userId, e: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000 });
-  const body = bytesToB64(enc.encode(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return body + '.' + (await hmac(body, env));
+function base64url(bytes) {
+  return bytesToB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** So sánh hai chuỗi với thời gian không phụ thuộc vị trí ký tự khác nhau. */
-function sameString(a, b) {
-  const x = String(a);
-  const y = String(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
-  return diff === 0;
+/** Mã băm SHA-256 của mã phiên: cơ sở dữ liệu có bị lộ cũng không dùng được để đăng nhập. */
+async function sessionKey(token) {
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(token));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function verifyToken(env, token) {
-  const parts = String(token || '').split('.');
-  if (parts.length !== 2) return null;
-  const [body, sig] = parts;
-  if (!sameString(await hmac(body, env), sig)) return null;
-  try {
-    const json = JSON.parse(new TextDecoder().decode(b64ToBytes(body.replace(/-/g, '+').replace(/_/g, '/'))));
-    if (!json || !json.u || !json.e || Number(json.e) < Date.now()) return null;
-    return json;
-  } catch (_) {
-    return null;
+/** Tạo phiên mới, trả mã phiên (chỉ nằm trong cookie của trình duyệt). */
+export async function createSession(env, userId, request) {
+  const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const now = Math.floor(Date.now() / 1000);
+  const agent = String(request.headers.get('user-agent') || '').slice(0, 200);
+  await env.DB.batch([
+    // Dọn phiên hết hạn mỗi lần có người đăng nhập để bảng không phình.
+    env.DB.prepare('DELETE FROM app_sessions WHERE expires_at < ?').bind(now),
+    env.DB.prepare(
+      'INSERT INTO app_sessions (id,user_id,created_at,expires_at,last_seen_at,user_agent) VALUES (?,?,?,?,?,?)'
+    ).bind(await sessionKey(token), userId, now, now + SESSION_DAYS * DAY, now, agent),
+  ]);
+  return token;
+}
+
+function requestToken(request) {
+  // Không nhận token qua ?token= trên URL: URL dễ lọt vào log, lịch sử trình duyệt và header Referer.
+  const token = bearer(request) || cookieToken(request);
+  return TOKEN_RE.test(token) ? token : '';
+}
+
+/** Xoá phiên của yêu cầu này (đăng xuất). */
+export async function revokeSession(env, request) {
+  const token = requestToken(request);
+  if (token) await env.DB.prepare('DELETE FROM app_sessions WHERE id=?').bind(await sessionKey(token)).run();
+}
+
+/** Xoá mọi phiên của một người dùng, trừ phiên của yêu cầu hiện tại nếu keepCurrent. */
+export async function revokeUserSessions(env, userId, request, keepCurrent = false) {
+  const token = keepCurrent ? requestToken(request) : '';
+  if (token) {
+    await env.DB.prepare('DELETE FROM app_sessions WHERE user_id=? AND id<>?').bind(userId, await sessionKey(token)).run();
+  } else {
+    await env.DB.prepare('DELETE FROM app_sessions WHERE user_id=?').bind(userId).run();
   }
 }
 
@@ -226,15 +208,24 @@ export function csrfBlocked(request, env) {
 const USER_COLS =
   'id,email,name,phone,company,role,created_at,affiliate_code,affiliate_active,commission_rate,referred_by';
 
-/** Người dùng hiện tại (null nếu chưa đăng nhập / token sai). */
+/** Người dùng hiện tại (null nếu chưa đăng nhập, phiên hết hạn hoặc đã bị thu hồi). */
 export async function currentUser(env, request) {
-  // Không nhận token qua ?token= trên URL: URL dễ lọt vào log, lịch sử trình duyệt và header Referer.
-  const token = bearer(request) || cookieToken(request);
+  const token = requestToken(request);
   if (!token) return null;
-  const payload = await verifyToken(env, token);
-  if (!payload) return null;
-  const row = await env.DB.prepare(`SELECT ${USER_COLS} FROM app_users WHERE id=?`).bind(payload.u).first();
-  return row || null;
+  const key = await sessionKey(token);
+  const now = Math.floor(Date.now() / 1000);
+  const cols = USER_COLS.split(',').map((c) => 'u.' + c).join(',');
+  const row = await env.DB.prepare(
+    `SELECT ${cols}, s.last_seen_at AS _seen FROM app_sessions s JOIN app_users u ON u.id = s.user_id
+      WHERE s.id=? AND s.expires_at > ?`
+  ).bind(key, now).first();
+  if (!row) return null;
+  // Ghi lần dùng gần nhất tối đa mỗi giờ một lần (để xem phiên còn dùng hay không mà không ghi mỗi yêu cầu).
+  if (Number(row._seen) < now - 3600) {
+    await env.DB.prepare('UPDATE app_sessions SET last_seen_at=? WHERE id=?').bind(now, key).run().catch(() => null);
+  }
+  delete row._seen;
+  return row;
 }
 
 /** Trả về { user } hoặc { res } — dùng trong router cho gọn. */

@@ -75,9 +75,10 @@ export async function loadMe() {
   return _user;
 }
 
-export async function logout() {
+/** everywhere: đăng xuất cả các thiết bị khác của tài khoản này. */
+export async function logout(everywhere = false) {
   try {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    await fetch(everywhere ? '/api/auth/logout-all' : '/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
   } catch (_) {
     /* mất mạng: vẫn xoá phía trình duyệt */
   }

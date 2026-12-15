@@ -38,6 +38,7 @@ export async function handle(request, env) {
     if (path === '/api/auth/register' && method === 'POST') return auth.register(request, env);
     if (path === '/api/auth/login' && method === 'POST') return auth.login(request, env);
     if (path === '/api/auth/logout' && method === 'POST') return auth.logout(request, env);
+    if (path === '/api/auth/logout-all' && method === 'POST') return auth.logoutAll(request, env);
     if (path === '/api/auth/me' && method === 'GET') return auth.me(request, env);
     if (path === '/api/auth/password' && method === 'PUT') return auth.changePassword(request, env);
     if (path === '/api/auth/users' && method === 'GET') return auth.listUsers(request, env);

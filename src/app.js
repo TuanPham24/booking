@@ -123,6 +123,7 @@ function renderTopbar() {
           '<button type="button" id="menu-password"><i class="fa-solid fa-key"></i> Đổi mật khẩu</button>' +
           '<a href="#/my-bookings"><i class="fa-solid fa-receipt"></i> Đơn của tôi</a>' +
           '<button type="button" id="menu-logout"><i class="fa-solid fa-right-from-bracket"></i> Đăng xuất</button>' +
+          '<button type="button" id="menu-logout-all"><i class="fa-solid fa-power-off"></i> Đăng xuất mọi thiết bị</button>' +
         '</div>' +
       '</div>'
     : '<a class="btn btn-ghost" href="#/login"><i class="fa-solid fa-right-to-bracket"></i><span class="label">Đăng nhập</span></a>' +
@@ -163,6 +164,12 @@ function renderTopbar() {
   if (lo)
     lo.addEventListener('click', () => {
       logout().then(() => render());
+    });
+  const loAll = box.querySelector('#menu-logout-all');
+  if (loAll)
+    loAll.addEventListener('click', () => {
+      if (!confirm('Đăng xuất tài khoản này trên mọi máy và trình duyệt, kể cả v-hub.vn?')) return;
+      logout(true).then(() => render());
     });
 }
 
